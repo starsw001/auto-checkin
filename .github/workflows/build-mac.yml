@@ -11,7 +11,9 @@ on:
 
 jobs:
   mac-universal:
-    runs-on: macos-14
+    # 只用免费 runner：macos-13 是标准 Intel 机型，公开仓库免费；
+    # macos-14 / *-arm64 属于大型（付费）规格，会报 "configuration not supported"。
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
 

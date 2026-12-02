@@ -1,0 +1,17 @@
+{
+  "total_count": 1,
+  "workflows": [
+    {
+      "id": 438223068,
+      "node_id": "W_kwDOWEBD5M4aHsDc",
+      "name": "build-macos",
+      "path": ".github/workflows/build-mac.yml",
+      "state": "active",
+      "created_at": "2026-12-02T11:12:34.000Z",
+      "updated_at": "2026-12-02T11:12:34.000Z",
+      "url": "https://api.github.com/repos/starsw001/auto-checkin/actions/workflows/438223068",
+      "html_url": "https://github.com/starsw001/auto-checkin/blob/master/.github/workflows/build-mac.yml",
+      "badge_url": "https://github.com/starsw001/auto-checkin/workflows/build-macos/badge.svg"
+    }
+  ]
+}

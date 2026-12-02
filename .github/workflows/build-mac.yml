@@ -17,7 +17,8 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.22'
+          # 跟随 go.mod 里声明的版本（当前 1.26），避免版本过低导致编译失败
+          go-version-file: go.mod
 
       - uses: actions/setup-node@v4
         with:

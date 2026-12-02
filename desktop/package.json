@@ -75,7 +75,7 @@
         }
       ],
       "category": "public.app-category.productivity",
-      "icon": "assets/icon.png",
+      "icon": "assets/icon-1024.png",
       "artifactName": "AI签到-${version}-${arch}.${ext}",
       "identity": null,
       "extraResources": [

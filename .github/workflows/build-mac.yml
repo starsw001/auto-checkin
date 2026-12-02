@@ -1,0 +1,56 @@
+name: build-macos
+
+# macOS 安装包无法在 Windows 上生成（dmg/hdiutil、lipo、codesign 都依赖 macOS）。
+# 这里用 GitHub 的 macOS runner 产出「通用版」（Universal：arm64 + x64 合并），
+# 一个安装包同时支持 Apple Silicon 与 Intel 机型。
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  mac-universal:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build Go core (universal)
+        run: |
+          GOOS=darwin GOARCH=arm64 go build -o checkin-cli-arm64 .
+          GOOS=darwin GOARCH=amd64 go build -o checkin-cli-amd64 .
+          lipo -create -output checkin-cli-darwin checkin-cli-arm64 checkin-cli-amd64
+          lipo -info checkin-cli-darwin
+          file checkin-cli-darwin
+
+      - name: Install npm deps
+        run: npm ci
+        working-directory: desktop
+
+      - name: Build DMG + ZIP (universal, unsigned)
+        run: npx electron-builder --mac --universal
+        working-directory: desktop
+
+      - name: Verify universal binary inside app
+        run: |
+          APP="desktop/dist/mac-universal/AI 签到.app"
+          if [ -d "$APP" ]; then
+            lipo -info "$APP/Contents/Resources/go/checkin-cli"
+          else
+            ls -R desktop/dist | head -40
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: aicheckin-macos-universal
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip

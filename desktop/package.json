@@ -1,0 +1,89 @@
+{
+  "name": "ai-checkin-desktop",
+  "productName": "AI 签到",
+  "version": "1.0.0",
+  "description": "国内主流 AI 产品每日自动签到小工具",
+  "main": "main.js",
+  "author": "auto-checkin",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 && node verify-asar.js dist",
+    "verify": "node verify-asar.js dist",
+    "clean:dist": "cd .. && go run ./tools/cleanupdist",
+    "build:go": "cd .. && go build -o checkin-cli.exe .",
+    "build:go:mac": "cd .. && GOOS=darwin GOARCH=arm64 go build -o checkin-cli-arm64 . && GOOS=darwin GOARCH=amd64 go build -o checkin-cli-amd64 . && lipo -create -output checkin-cli-darwin checkin-cli-arm64 checkin-cli-amd64",
+    "dist:mac": "electron-builder --mac --universal"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.aicheckin.desktop",
+    "productName": "AI 签到",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "uninstall-helper.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "../checkin-cli.exe",
+        "to": "go/checkin-cli.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "AI签到-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "uninstallDisplayName": "AI 签到",
+      "shortcutName": "AI 签到"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.png",
+      "artifactName": "AI签到-${version}-${arch}.${ext}",
+      "identity": null,
+      "extraResources": [
+        {
+          "from": "../checkin-cli-darwin",
+          "to": "go/checkin-cli"
+        }
+      ]
+    }
+  }
+}

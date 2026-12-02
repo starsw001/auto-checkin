@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>AI 签到</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- 标题栏（可拖拽） -->
+    <header class="titlebar">
+      <div class="titlebar__left">
+        <div class="titlebar__brand">
+          <span class="brand__mark" id="brandMark"></span>
+          <span class="brand__name">AI 签到</span>
+        </div>
+        <div class="titlebar__intro">
+          <span class="titlebar__intro-title">每日自动签到</span>
+          <span class="titlebar__intro-sep">·</span>
+          <span class="titlebar__intro-sub">读取本机登录态，每台机器各自使用自己的账号</span>
+        </div>
+      </div>
+      <div class="titlebar__controls">
+        <div class="titlebar__tools">
+          <button class="toolbtn" id="btnHelp" type="button" title="查看每个平台的登录方法">使用帮助</button>
+          <button class="toolbtn" id="btnGuest" type="button" title="预览全新电脑的初始状态（所有平台均未登录）">访客预览</button>
+          <button class="toolbtn toolbtn--danger" id="btnUninstall" type="button" title="卸载软件并删除整个安装文件夹">卸载软件</button>
+        </div>
+        <button class="winbtn" data-win="minimize" title="最小化">
+          <svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg>
+        </button>
+        <button class="winbtn" data-win="maximize" title="最大化">
+          <svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" /></svg>
+        </button>
+        <button class="winbtn winbtn--danger" data-win="close" title="关闭">
+          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="body">
+      <!-- 左侧：产品列表 -->
+      <aside class="sidebar">
+        <nav class="products" id="products"></nav>
+
+        <div class="sidebar__footer">
+          <div class="schedule" id="schedule">
+            <span class="schedule__label">定时签到</span>
+            <span class="schedule__value" id="scheduleValue">每天 08:00</span>
+          </div>
+          <div class="schedule" id="watchSchedule">
+            <span class="schedule__label">成长中心巡检</span>
+            <span class="schedule__value" id="watchValue">每 60 分钟</span>
+          </div>
+          <div class="clock" id="clock"></div>
+        </div>
+      </aside>
+
+      <!-- 右侧：账号详情 -->
+      <main class="detail" id="detail">
+        <!-- 访客演示模式横幅：让分享者在本机也能看到全新用户看到的干净初始状态 -->
+        <div class="guest-alert" id="guestAlert" hidden>
+          <span class="guest-alert__icon">◎</span>
+          <div class="guest-alert__body">
+            <strong>访客预览模式</strong>
+            <span>正在展示全新电脑上的初始状态，所有平台均未登录。再次点击「访客预览」可恢复正常显示。</span>
+          </div>
+        </div>
+
+        <!-- 会话过期提醒：巡检发现某平台登录态失效时显示，点击可直接重登 -->
+        <div class="session-alert" id="sessionAlert" hidden>
+          <span class="session-alert__icon">!</span>
+          <div class="session-alert__body">
+            <strong id="sessionAlertTitle">登录已过期</strong>
+            <span id="sessionAlertText"></span>
+          </div>
+          <button class="session-alert__btn" id="sessionAlertBtn">去登录</button>
+        </div>
+
+        <!-- 积分到期提醒：有积分即将过期时显示，按平台列出到期时间 -->
+        <div class="expiry-alert" id="expiryAlert" hidden>
+          <span class="expiry-alert__icon">⏳</span>
+          <div class="expiry-alert__body">
+            <strong id="expiryAlertTitle">积分即将到期</strong>
+            <span id="expiryAlertText"></span>
+          </div>
+          <button class="expiry-alert__btn" id="expiryAlertBtn">查看</button>
+        </div>
+
+        <!-- 每日任务提醒：智谱任务中心有未完成的每日任务时显示 -->
+        <div class="task-alert" id="taskAlert" hidden>
+          <span class="task-alert__icon">✓</span>
+          <div class="task-alert__body">
+            <strong id="taskAlertTitle">今日任务未完成</strong>
+            <span id="taskAlertText"></span>
+          </div>
+          <button class="task-alert__btn" id="taskAlertBtn">去做</button>
+        </div>
+
+        <div class="detail__empty" id="detailEmpty">
+          <div class="spinner"></div>
+          <p>正在读取本机登录状态…</p>
+        </div>
+
+        <section class="detail__content" id="detailContent" hidden>
+          <div class="hero">
+            <div class="hero__avatar" id="avatar">
+              <span class="hero__initial" id="avatarInitial">·</span>
+              <img id="avatarImg" alt="" hidden />
+            </div>
+            <div class="hero__text">
+              <h2 class="hero__name" id="productName">—</h2>
+              <p class="hero__account" id="accountName">—</p>
+            </div>
+            <!-- 登录来源（Web / 桌面端）：放在状态徽章左边，
+                 登录态失效时用户能立刻知道该去哪个端重新登录。 -->
+            <span class="badge badge--via" id="loginVia" hidden></span>
+            <span class="badge" id="stateBadge">—</span>
+            <!-- 桌面客户端平台的官方下载入口；点击交给系统默认浏览器 -->
+            <button class="official-link" id="btnOfficialSite" type="button" hidden>官网下载 ↗</button>
+          </div>
+
+          <p class="hero__error" id="heroError" hidden></p>
+
+          <div class="grid" id="infoGrid"></div>
+
+          <div class="panel" id="resultPanel" hidden>
+            <div class="panel__head">
+              <h3>签到记录</h3>
+              <span class="panel__time" id="resultTime"></span>
+            </div>
+            <div class="panel__body" id="resultBody"></div>
+          </div>
+
+          <!-- 统一积分明细模块：各平台共用，按能力填充数据 -->
+          <div class="panel" id="creditDetailPanel">
+            <div class="panel__head">
+              <h3>积分明细</h3>
+              <span class="panel__time" id="creditDetailMeta"></span>
+            </div>
+            <div class="detail-tabs" id="creditDetailTabs">
+              <button class="detail-tab detail-tab--active" id="tabOverview" type="button">积分概览</button>
+              <button class="detail-tab" id="tabExpense" type="button">消耗明细</button>
+              <button class="detail-tab" id="tabIncome" type="button">获得明细</button>
+            </div>
+            <div class="panel__body" id="creditDetailBody"></div>
+          </div>
+
+          <!-- 秒悟 Web 登录模块（右侧详情面板） -->
+          <div class="panel panel--login" id="meooLoginPanel" hidden>
+            <div class="panel__head">
+              <h3>秒悟 Web 登录</h3>
+              <span class="panel__time">每日首次登录自动到账 2000 积分</span>
+            </div>
+            <div class="panel__body">
+              <p class="login__desc">打开秒悟网页完成阿里云账号 / 手机号登录；登录成功后自动获取用户信息，并领取当天积分。</p>
+              <button class="btn btn--primary btn--mini" id="btnMeooLogin">打开网页登录</button>
+            </div>
+          </div>
+
+          <!-- 成长中心（仅 WorkBuddy/CodeBuddy） -->
+          <div class="panel panel--growth" id="growthPanel" hidden>
+            <div class="panel__head">
+              <h3>成长中心</h3>
+              <div class="growth__head-right">
+                <span class="panel__time" id="growthUpdated"></span>
+                <button class="btn btn--mini" id="btnGrowth">一键领取</button>
+              </div>
+            </div>
+            <div class="growth__stats" id="growthStats"></div>
+            <div class="panel__body" id="growthSteps"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 自动任务状态条 -->
+    <div class="autobar" id="autoBar" hidden>
+      <span class="autobar__icon" id="autoIcon"></span>
+      <span class="autobar__text" id="autoText"></span>
+    </div>
+
+    <!-- 底部操作栏 -->
+    <footer class="actionbar">
+      <div class="actionbar__left">
+        <span class="actionbar__hint" title="软件启动后会自动签到并领取成长中心奖励，按钮仅用于手动补做">手动补做</span>
+        <button class="btn btn--primary" id="btnCheckin" title="手动补做一次签到（启动时已自动执行）">
+          <svg viewBox="0 0 16 16" class="btn__icon"><path d="M3 8.5l3.2 3.2L13 5" /></svg>
+          立即签到
+        </button>
+        <button class="btn" id="btnLogin" hidden>扫码登录</button>
+      </div>
+      <div class="actionbar__right">
+        <button class="btn btn--ghost" id="btnRefresh" title="重新读取本机登录态">
+          <svg viewBox="0 0 16 16" class="btn__icon"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3" /></svg>
+          刷新
+        </button>
+        <button class="btn btn--ghost" id="btnLog">打开日志</button>
+      </div>
+    </footer>
+
+    <!-- 轻提示 -->
+    <div class="toast" id="toast" hidden><span id="toastText"></span></div>
+
+    <!-- 使用帮助弹层：每个平台的登录方式（软件内网页登录 / 本机客户端登录）与签到说明 -->
+    <div class="modal" id="helpModal" hidden>
+      <div class="modal__backdrop" id="helpBackdrop"></div>
+      <div class="modal__panel">
+        <div class="modal__head">
+          <div>
+            <h3 class="modal__title">使用帮助 · 各平台登录指引</h3>
+            <p class="modal__sub">账号各登各的，本软件不共享账号。登录一次后每天 08:00 / 17:00 自动签到。</p>
+          </div>
+          <button class="modal__close" id="btnHelpClose" type="button" title="关闭">×</button>
+        </div>
+        <div class="modal__body" id="helpBody"></div>
+        <div class="modal__foot">
+          <span class="modal__tip">提示：登录态只保存在你这台电脑，换电脑需重新登录。</span>
+          <button class="btn btn--primary btn--mini" id="btnHelpDone" type="button">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

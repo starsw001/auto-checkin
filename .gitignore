@@ -1,0 +1,24 @@
+# 构建产物与可执行文件（体积大，不应进仓库）
+checkin.exe
+checkin-cli.exe
+checkin-cli
+checkin-cli-*
+*.exe
+desktop/dist/
+desktop/dist-v*/
+
+# 依赖
+desktop/node_modules/
+
+# 本机运行数据（登录态、日志、配置）
+cookies/
+config.json
+*.log
+web_*.json
+.tmp*
+.workbuddy/
+
+# 系统
+.DS_Store
+Thumbs.db
+__pycache__/

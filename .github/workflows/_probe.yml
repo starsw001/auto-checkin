@@ -1,0 +1,10 @@
+name: probe-linux
+on:
+  push:
+    branches: [master]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: echo
+        run: echo "runner ok"; uname -a

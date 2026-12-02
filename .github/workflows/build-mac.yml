@@ -9,6 +9,11 @@ on:
     branches: [main, master]
     tags: ['v*']
 
+# 同一分支只保留最新一次构建，避免连续推送产生多次重复打包
+concurrency:
+  group: mac-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mac-universal:
     # 只用免费 runner：macos-13 是标准 Intel 机型，公开仓库免费；

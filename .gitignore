@@ -22,3 +22,13 @@ web_*.json
 .DS_Store
 Thumbs.db
 __pycache__/
+
+# 调试/临时 JSON
+*.json.bak
+repo.json
+runs*.json
+cr.json
+ann.json
+wf.json
+jobdetail.json
+r.json

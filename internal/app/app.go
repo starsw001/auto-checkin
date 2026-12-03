@@ -245,6 +245,27 @@ func Accounts() []AccountRow {
 		row := AccountRow{Product: a.Name(), State: "未登录"}
 		auth, err := prov.Resolve(context.Background(), a)
 		switch {
+		case hasQoderWebOnly(a, auth):
+			// Qoder 的网页会话用于查积分，桌面令牌用于活动签到。
+			// macOS 没有桌面令牌，网页登录后也必须认作已登录。
+			row.State = "已登录"
+			row.Account.LoggedIn = true
+			row.Account.Note = "Qoder 网页登录态"
+			// 账户信息在登录时缓存到本地，这里只读文件，不发网络请求。
+			if u, err := adapter.LoadQoderWebUser(); err == nil {
+				name := u.Name
+				if name == "" {
+					name = u.Username
+				}
+				if name == "" {
+					name = "Qoder 用户"
+				}
+				row.Account.Name = name
+				row.Account.UID = u.ID
+				row.Account.Email = u.Email
+				row.Account.Avatar = u.Avatar
+			}
+			row.LoginVia = adapter.LoginViaWeb
 		case err != nil:
 			row.State = "需配置"
 			row.Err = err
@@ -256,10 +277,17 @@ func Accounts() []AccountRow {
 			row.Account.LoggedIn = true
 		}
 		// 已登录时标注来源端；未登录也标出来，方便用户知道该去哪个端登录。
-		row.LoginVia = adapter.LoginSource(a, auth)
+		if row.LoginVia == "" {
+			row.LoginVia = adapter.LoginSource(a, auth)
+		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// hasQoderWebOnly 判断 Qoder 是否只有网页登录态（没有桌面令牌）。
+func hasQoderWebOnly(a adapter.Adapter, auth adapter.Auth) bool {
+	return a.Name() == "Qoder CN" && auth.Token == "" && adapter.HasQoderWebSession()
 }
 
 // AccountText renders the account listing shown in the main window and by the
@@ -284,7 +312,9 @@ func Doctor() []DoctorRow {
 	for _, a := range adapter.All() {
 		auth, err := prov.Resolve(context.Background(), a)
 		state := "未找到凭据"
-		if err != nil {
+		if hasQoderWebOnly(a, auth) {
+			state = "已找到凭据（网页）"
+		} else if err != nil {
 			state = "错误: " + err.Error()
 		} else if !auth.Empty(a.Kind()) {
 			state = "已找到凭据"

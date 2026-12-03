@@ -179,6 +179,25 @@ function needsRelogin(p) {
   return sessionExpired(p.name);
 }
 
+// supportsInAppLogin 判断平台能否在软件内完成登录/重新登录。
+// 纯客户端平台（如百度搭子）只能在外部客户端登录，按钮改为查看登录说明。
+function supportsInAppLogin(p) {
+  if (!p) return false;
+  return !!webSiteOf(p) || /秒悟|Meoo/i.test(p.name) || /Qoder/i.test(p.name) || /智谱/.test(p.name);
+}
+
+// loginLabel 是左下角按钮的统一文案：
+// 已登录一律「重新登录」；未登录按入口区分，避免「已登录却显示扫码登录」。
+function loginLabel(p) {
+  if (!p) return '登录';
+  if (p.loggedIn && p.state === '已登录') return '重新登录';
+  if (webSiteOf(p)) return '登录领积分';
+  if (/秒悟|Meoo/i.test(p.name)) return '打开网页登录';
+  if (/Qoder/i.test(p.name)) return '网页登录';
+  if (/智谱/.test(p.name)) return '扫码登录';
+  return '查看登录说明';
+}
+
 // ---------------------------------------------------------------- 使用帮助
 
 // renderHelp 按登录途径分组渲染 12 个平台的登录指引。
@@ -498,17 +517,12 @@ function renderDetail() {
     grid.appendChild(cell);
   });
 
-  // 登录按钮：智谱走扫码；Qoder / 秒悟走内嵌网页登录。
-  // 只在「未登录」或「最近签到确认登录态失效」时显示，已登录且正常则隐藏，
-  // 避免用户重复登录触发站点风控。
-  const isZhipu = /智谱/.test(p.name);
-  const isQoder = /Qoder/i.test(p.name);
+  // 左下角按钮：所有平台都保留明确入口。已登录统一显示「重新登录」，
+  // 未登录按各平台的实际入口显示，避免已登录却提示首次登录文案。
   const isMeoo = /秒悟|Meoo/i.test(p.name);
-  const hasWebSite = !!webSiteOf(p);
   const relogin = needsRelogin(p);
-  const canLogin = isZhipu || isQoder || isMeoo || hasWebSite;
-  $('btnLogin').hidden = !canLogin || !relogin;
-  $('btnLogin').textContent = hasWebSite ? '登录领积分' : isMeoo ? '重新登录' : isQoder ? '重新登录' : '扫码登录';
+  $('btnLogin').hidden = false;
+  $('btnLogin').textContent = loginLabel(p);
 
   // 右侧详情面板里的秒悟登录模块：同样只在需要重新登录时显示。
   const meooPanel = $('meooLoginPanel');
@@ -970,10 +984,16 @@ async function runLogin(button) {
   const p = state.products[state.selected];
   if (!p) return;
   const loginBtn = button || $('btnLogin');
+  // 纯客户端平台没有软件内登录流程，按钮仅用于查看登录说明。
+  if (!supportsInAppLogin(p)) {
+    openHelp();
+    toast('请按登录说明在本机安装并登录对应客户端');
+    return;
+  }
   const isQoder = /Qoder/i.test(p.name);
   const isMeoo = /秒悟|Meoo/i.test(p.name);
   const webSite = webSiteOf(p);
-  const label = webSite ? '重新登录' : isMeoo ? '重新登录' : isQoder ? '重新登录' : '扫码登录';
+  const label = loginLabel(p);
   setBusy(true);
   beginCooldown('login', loginBtn, '登录中…', label);
   try {
@@ -1204,8 +1224,9 @@ function renderExpiryAlert() {
   const box = $('expiryAlert');
   if (!box) return;
   const loggedIn = new Set(state.products.filter((p) => p.loggedIn).map((p) => p.name));
-  const list = state.expiries.filter((e) => e && (e.status === 'urgent' || e.status === 'soon') &&
-    (loggedIn.size === 0 || loggedIn.has(e.product)));
+  // 只对当前已登录的平台提醒；未登录平台的有效期规则只是静态推算，不代表账户里真的有积分。
+  const list = state.expiries.filter((e) =>
+    e && (e.status === 'urgent' || e.status === 'soon') && loggedIn.has(e.product));
   const order = { urgent: 0, soon: 1 };
   list.sort((a, b) => (order[a.status] - order[b.status]) ||
     String(a.expireAt || '').localeCompare(String(b.expireAt || '')));

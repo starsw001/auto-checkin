@@ -25,7 +25,10 @@ import (
 // usage_percentage / unit。截图"个人资源包 12/500（已使用3%）剩余488"
 // 即 used=12、limit=500、remaining=488。
 
-const qoderWebCookieFile = "qoder_web_session.json"
+const (
+	qoderWebCookieFile = "qoder_web_session.json"
+	qoderWebUserFile   = "qoder_web_user.json"
+)
 
 // QoderWebSession 是 Electron 登录后保存的 web 会话。
 // Cookie 是拼好的完整请求头（兼容旧格式）；CookiesByDomain 按域分别保存，
@@ -42,7 +45,18 @@ type QoderWebCredits struct {
 	Limit     string  `json:"limit"` // 总额度
 	Used      string  `json:"used"`  // 已用
 	Plan      string  `json:"plan"`  // 套餐名
+	UserID    string  `json:"userId,omitempty"`
 	Remaining float64 `json:"remaining"`
+}
+
+// QoderWebUser 是 Qoder 网页端 /api/v1/me 返回的账户信息，登录后落盘缓存，
+// 供应用状态面板在离线时也能展示账号名与头像。
+type QoderWebUser struct {
+	ID       string `json:"id,omitempty"`
+	Username string `json:"username,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Avatar   string `json:"avatar,omitempty"`
 }
 
 // qoderWebSessionPath 返回会话文件绝对路径。
@@ -82,6 +96,37 @@ func LoadQoderWebSession() (QoderWebSession, error) {
 func HasQoderWebSession() bool {
 	_, err := LoadQoderWebSession()
 	return err == nil
+}
+
+// qoderWebUserPath 返回账户信息缓存路径。
+func qoderWebUserPath() string { return datadir.Path(qoderWebUserFile) }
+
+// SaveQoderWebUser 缓存网页登录账户信息。
+func SaveQoderWebUser(u QoderWebUser) error {
+	if u.ID == "" && u.Name == "" && u.Username == "" {
+		return errors.New("账户信息为空")
+	}
+	data, err := json.MarshalIndent(u, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(qoderWebUserPath(), data, 0600)
+}
+
+// LoadQoderWebUser 读取已缓存的网页登录账户信息。
+func LoadQoderWebUser() (QoderWebUser, error) {
+	var u QoderWebUser
+	data, err := os.ReadFile(qoderWebUserPath())
+	if err != nil {
+		return u, err
+	}
+	if err := json.Unmarshal(data, &u); err != nil {
+		return u, err
+	}
+	if u.ID == "" && u.Name == "" && u.Username == "" {
+		return u, errors.New("未保存 Qoder 账户信息")
+	}
+	return u, nil
 }
 
 // qoderWebHeaders 构造 web 接口请求头（同源 cookie + CSRF）。
@@ -156,8 +201,10 @@ func queryQoderCreditsFromHost(ctx context.Context, sess QoderWebSession, host s
 	if code, _ := usage["errorCode"].(string); code != "" {
 		return out, fmt.Errorf("web 登录态失效（%s），请重新登录: %s", code, strOf(usage["errorMessage"]))
 	}
-	// Dig 会穿透 data 包装层。
-	summary := Dig(usage, "quota_summary")
+	// 2026-12 起站点把 quota_summary 移进了 total_quota / plan_quota 等子对象；
+	// 旧版本直接挂在根上，两种结构都要兼容。
+	out.UserID = strOf(usage["user_id"])
+	summary := qoderQuotaSummary(usage)
 	if m, ok := summary.(map[string]any); ok {
 		out.Remaining = numOf(m["remaining_value"])
 		out.Total = creditStr(m["remaining_value"])
@@ -181,9 +228,9 @@ func queryQoderCreditsFromHost(ctx context.Context, sess QoderWebSession, host s
 	if perr == nil {
 		var plan map[string]any
 		if json.Unmarshal(pbody, &plan) == nil {
-			for _, k := range []string{"display_name", "displayName", "plan_name", "name", "tier"} {
+			for _, k := range []string{"display_name", "displayName", "plan_name", "plan_tier_name", "name", "tier"} {
 				if v := strOf(Dig(plan, k)); v != "" {
-					out.Plan = v
+					out.Plan = qoderPlanLabel(v)
 					break
 				}
 			}
@@ -191,6 +238,80 @@ func queryQoderCreditsFromHost(ctx context.Context, sess QoderWebSession, host s
 	}
 
 	return out, nil
+}
+
+// qoderPlanLabel 把站点返回的套餐枚举转成界面可读文案，未知枚举保持原值。
+func qoderPlanLabel(v string) string {
+	switch strings.ToUpper(strings.TrimSpace(v)) {
+	case "PLAN_TIER_FREE":
+		return "免费版"
+	case "PLAN_TIER_PRO":
+		return "专业版"
+	case "PLAN_TIER_TEAM":
+		return "团队版"
+	}
+	return v
+}
+
+// qoderQuotaSummary 兼容新旧两种积分响应：
+// 新结构把额度放在 total_quota / plan_quota 等子对象的 quota_summary 里。
+func qoderQuotaSummary(root map[string]any) any {
+	for _, key := range []string{
+		"total_quota", "plan_quota", "resource_package_quota", "dedicated_resource_package_quota",
+	} {
+		if s := Dig(Dig(root, key), "quota_summary"); s != nil {
+			return s
+		}
+	}
+	return Dig(root, "quota_summary")
+}
+
+// QueryQoderWebUser 读取 Qoder 网页端账户信息，用于状态面板的账号/头像展示。
+func QueryQoderWebUser(ctx context.Context) (QoderWebUser, error) {
+	sess, err := LoadQoderWebSession()
+	if err != nil {
+		return QoderWebUser{}, err
+	}
+	var lastErr error
+	for _, host := range []string{"qoder.cn", "qoder.com.cn"} {
+		_, body, e := DoRequest(ctx, "GET", "https://"+host+"/api/v1/me", qoderWebHeaders(sess, host), nil, 2)
+		if e != nil {
+			lastErr = e
+			continue
+		}
+		var resp map[string]any
+		if err := json.Unmarshal(body, &resp); err != nil {
+			lastErr = fmt.Errorf("解析账户信息失败: %w", err)
+			continue
+		}
+		if code := strOf(Dig(resp, "errorCode")); code != "" {
+			lastErr = fmt.Errorf("web 登录态失效（%s）", code)
+			continue
+		}
+		u := QoderWebUser{
+			ID:       strOf(resp["id"]),
+			Username: strOf(resp["username"]),
+			Name:     strOf(resp["name"]),
+			Email:    strOf(resp["email"]),
+			Avatar:   strOf(resp["avatar"]),
+		}
+		if u.ID == "" && u.Name == "" && u.Username == "" {
+			lastErr = fmt.Errorf("账户响应为空")
+			continue
+		}
+		// 站点可能给一个 404 的默认头像地址，缓存前先验证，避免界面显示无效头像。
+		if u.Avatar != "" {
+			ar, _, aerr := DoRequest(ctx, "HEAD", u.Avatar, qoderWebHeaders(sess, host), nil, 2)
+			if aerr != nil || ar == nil || ar.StatusCode >= 400 {
+				u.Avatar = ""
+			}
+		}
+		return u, nil
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("未知错误")
+	}
+	return QoderWebUser{}, lastErr
 }
 
 // numOf 把 JSON 数值转成 float64。

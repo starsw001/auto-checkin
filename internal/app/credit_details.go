@@ -32,7 +32,9 @@ func RefreshCreditDetails(ctx context.Context) {
 	for _, a := range adapter.All() {
 		name := a.Name()
 		auth, err := prov.Resolve(ctx, a)
-		if err != nil || auth.Token == "" {
+		// Qoder 的网页会话不走桌面令牌，但同样能查积分明细，不能当成未登录。
+		qoderWebOnly := name == "Qoder CN" && auth.Token == "" && adapter.HasQoderWebSession()
+		if (err != nil || auth.Token == "") && !qoderWebOnly {
 			// 专属平台本来就需要 token；读不到时不动旧缓存。
 			if name == growthProduct || name == "智谱清言" {
 				continue

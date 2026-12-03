@@ -196,15 +196,28 @@ func doQoderWebSaveCookie() {
 		printJSON(map[string]any{"ok": false, "error": err.Error()})
 		os.Exit(1)
 	}
-	// 保存后立即验证一次积分接口，让界面能马上显示结果。
-	credits, cerr := adapter.QueryQoderWebCredits(context.Background())
+	// 保存后立即验证一次积分接口，并缓存账户信息，让界面能马上显示结果。
+	ctx := context.Background()
+	credits, cerr := adapter.QueryQoderWebCredits(ctx)
+	user, uerr := adapter.QueryQoderWebUser(ctx)
 	out := map[string]any{"ok": true}
+	var warnings []string
 	if cerr != nil {
-		out["warning"] = cerr.Error()
+		warnings = append(warnings, cerr.Error())
 	} else {
 		out["credits"] = credits
-		// 同步刷新积分缓存。
-		app.RefreshCredits(context.Background())
+	}
+	if uerr != nil {
+		warnings = append(warnings, "账户信息读取失败："+uerr.Error())
+	} else if serr := adapter.SaveQoderWebUser(user); serr != nil {
+		warnings = append(warnings, "账户信息保存失败："+serr.Error())
+	} else {
+		out["user"] = user
+	}
+	// 同步刷新积分缓存，即使本次校验失败也不影响其它平台。
+	app.RefreshCredits(ctx)
+	if len(warnings) > 0 {
+		out["warning"] = strings.Join(warnings, "；")
 	}
 	printJSON(out)
 }

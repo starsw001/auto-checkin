@@ -97,6 +97,13 @@ func RunCheckin(ctx context.Context, cfg *config.Config) ([]adapter.Result, erro
 // 与 RunCheckin 的区别：不跑成长中心、不影响其他平台，返回单个结果。
 // 用户手动登录后调用它，能立即拿到当日积分，而不必等到下一次定时任务。
 func RunCheckinOne(ctx context.Context, cfg *config.Config, product string) (adapter.Result, error) {
+	return RunCheckinOneOpts(ctx, cfg, product, true)
+}
+
+// RunCheckinOneOpts 与 RunCheckinOne 相同，recordHistory 控制是否写入签到历史。
+//
+// 静默重试（每 10 分钟一次）不应污染「签到记录」，只有最终结果才落历史。
+func RunCheckinOneOpts(ctx context.Context, cfg *config.Config, product string, recordHistory bool) (adapter.Result, error) {
 	target := strings.TrimSpace(product)
 	var one []adapter.Adapter
 	for _, a := range adapter.All() {
@@ -124,7 +131,9 @@ func RunCheckinOne(ctx context.Context, cfg *config.Config, product string) (ada
 		return adapter.Result{Product: target, Status: adapter.StatusSkipped, Message: "未执行"}, nil
 	}
 	RefreshCredits(cctx)
-	RecordCheckinHistory(results)
+	if recordHistory {
+		RecordCheckinHistory(results)
+	}
 	return results[0], nil
 }
 

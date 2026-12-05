@@ -54,7 +54,8 @@ func main() {
 		if len(os.Args) > 2 {
 			product = os.Args[2]
 		}
-		doCheckinOneJSON(product)
+		quiet := len(os.Args) > 3 && os.Args[3] == "quiet"
+		doCheckinOneJSON(product, quiet)
 	case "checkin-slot-json":
 		slot := ""
 		if len(os.Args) > 2 {

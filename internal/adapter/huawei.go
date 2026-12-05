@@ -299,6 +299,10 @@ func (h *HuaweiAdapter) Checkin(ctx context.Context, auth Auth) (Result, error) 
 	claimedNow := false
 	var claimErr error
 	if strings.EqualFold(camp.Status, huaweiStatusEligible) && camp.CampaignID != "" {
+		// 先补报当日 user.login 事件：前端在登录时会调 ops/events/trigger，
+		// 服务端据此判定「今日已登录」；只复用旧会话时该事件可能缺失，
+		// 领取会返回 40001「尚未到达权益刷新时间」——这才是反复领不到的真因。
+		h.reportLoginEvent(ctx, cookie)
 		claimErr = h.claimDaily(ctx, cookie, camp.CampaignID)
 		if claimErr == nil {
 			claimedNow = true
@@ -353,7 +357,7 @@ func (h *HuaweiAdapter) Checkin(ctx context.Context, auth Auth) (Result, error) 
 	case strings.EqualFold(camp.Status, huaweiStatusEligible):
 		// 仍是可领取：区分「权益未刷新（业务常态）」与「领取被拒（需关注）」。
 		if errors.Is(claimErr, errHuaweiNotReady) || claimErr == nil {
-			msg += "；今日积分暂未到刷新时间，软件会在下一轮签到自动重试"
+			msg += "；今日积分暂未到刷新时间（24 小时滚动窗口），软件会每 10 分钟自动重试"
 			return Result{Product: h.name, Status: StatusInactive, Message: msg}, nil
 		}
 		return Result{Product: h.name, Status: StatusError, NeedsAttention: true,
@@ -401,6 +405,26 @@ func (h *HuaweiAdapter) queryDailyCampaign(ctx context.Context, cookie string) (
 //
 // 这是「今天已领过 / 权益尚未刷新」的业务态，不是软件故障，不应提示用户去网页操作。
 var errHuaweiNotReady = errors.New("尚未到达权益刷新时间")
+
+// reportLoginEvent 上报当日 user.login 事件（幂等键按日期生成）。
+//
+// 协议来自前端 bundle：
+//
+//	POST /PromptCenterService/v1/ops/events/trigger
+//	{"triggerEvent":"user.login","channel":"WEB","idempotentKey":"login-<yyyymmdd>-<rand>"}
+//
+// 失败不影响领取（有些账号该事件已存在，重复上报会返回幂等错误）。
+func (h *HuaweiAdapter) reportLoginEvent(ctx context.Context, cookie string) {
+	headers := huaweiHeaders(cookie)
+	headers["Agent-Type"] = "PromptCenter"
+	headers["X-Language"] = "zh-cn"
+	body, _ := json.Marshal(map[string]any{
+		"triggerEvent":  "user.login",
+		"channel":       "WEB",
+		"idempotentKey": fmt.Sprintf("login-%s-%d", time.Now().Format("20060102"), time.Now().UnixNano()%1000000),
+	})
+	_, _, _ = DoRequest(ctx, "POST", huaweiOrigin+huaweiOpsPrefix+"/ops/events/trigger", headers, body, 1)
+}
 
 // claimDaily 领取每日积分：ops/claim + ops/confirm。
 //

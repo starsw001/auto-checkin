@@ -629,6 +629,48 @@ function loginWebSite(site) {
   });
 }
 
+// ---------------------------------------------------------------- 华为滚动窗口重试
+//
+// 华为每日积分的领取是「24 小时滚动窗口」：从上次领取成功的时刻起，满 24 小时
+// 才开放下一次。固定 08:00 / 17:00 的定时任务经常早于窗口开启，于是当天一直
+// 显示「暂未到刷新时间」，等下一次定时已经是 9 小时后。
+// 这里在检测到该状态后每 10 分钟静默重试一次（最多 2 小时），命中窗口立即领取，
+// 静默模式不写入签到记录，避免刷屏。
+const huaweiRetry = { timer: null, count: 0, max: 12 };
+
+function scheduleHuaweiRetry() {
+  if (huaweiRetry.timer || huaweiRetry.count >= huaweiRetry.max) return;
+  huaweiRetry.count += 1;
+  huaweiRetry.timer = setTimeout(async () => {
+    huaweiRetry.timer = null;
+    try {
+      const data = await runGo(['checkin-one-json', '华为码道', 'quiet'], { timeout: 240000 });
+      const r = (data && data.result) || {};
+      if (r.status === 'success' || r.status === 'already') {
+        huaweiRetry.count = 0;
+        send('menu', 'refresh');
+        send('toast', { type: 'success', text: `华为码道：${r.message || '已领取'}` });
+        return;
+      }
+      if (/未到刷新时间/.test(r.message || '')) {
+        scheduleHuaweiRetry();
+      }
+    } catch (_) {
+      scheduleHuaweiRetry();
+    }
+  }, 10 * 60 * 1000);
+}
+
+// maybeScheduleHuaweiRetry 根据本轮签到结果决定是否开启滚动窗口重试。
+function maybeScheduleHuaweiRetry(results) {
+  const h = (results || []).find((r) => r && r.product === '华为码道');
+  if (!h) return;
+  if (h.status === 'inactive' && /未到刷新时间/.test(h.message || '')) {
+    huaweiRetry.count = 0;
+    scheduleHuaweiRetry();
+  }
+}
+
 // ---------------------------------------------------------------- 登录后立即领取
 //
 // 用户手动完成网页登录后，当日积分往往还没领：旧实现在登录成功后只刷新界面，
@@ -650,6 +692,7 @@ async function checkinAfterLogin(site, attempt = 1) {
       return;
     }
     const notReady = /未到刷新时间/.test(r.message || '');
+    if (notReady && product === '华为码道') maybeScheduleHuaweiRetry([{ product, status: 'inactive', message: r.message }]);
     if (notReady && attempt <= 6) {
       send('toast', { type: 'info', text: `${product}：${r.message}（${attempt * 5} 分钟后自动重试）` });
       const timer = setTimeout(() => {
@@ -1112,6 +1155,8 @@ async function runAutoStartup() {
       send('auto-status', { state: 'done', text: `已自动完成签到与成长中心领取（${at}）· 共 ${ok} 项`, results });
     }
     refreshTrayMenu(`上次自动：成功 ${ok}${pendingCount ? ` / 待手动 ${pendingCount}` : ''}`);
+    // 华为 24 小时滚动窗口：未到时间则每 10 分钟静默重试。
+    maybeScheduleHuaweiRetry(results);
     if (Notification.isSupported()) {
       new Notification({
         title: 'AI 签到完成',

@@ -92,13 +92,13 @@ func doCheckinJSON() {
 
 // doCheckinOneJSON 只签到一个产品：checkin-one-json <产品名>。
 // 登录成功后由桌面端立即调用，避免用户等下一次定时任务。
-func doCheckinOneJSON(product string) {
+func doCheckinOneJSON(product string, quiet bool) {
 	if strings.TrimSpace(product) == "" {
 		printJSON(map[string]any{"error": "缺少产品名"})
 		os.Exit(1)
 	}
 	cfg := app.LoadConfig()
-	res, err := app.RunCheckinOne(context.Background(), cfg, product)
+	res, err := app.RunCheckinOneOpts(context.Background(), cfg, product, !quiet)
 	if err != nil {
 		printJSON(map[string]any{"error": err.Error(), "result": res})
 		os.Exit(1)

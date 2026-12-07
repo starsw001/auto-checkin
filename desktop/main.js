@@ -244,7 +244,31 @@ function send(channel, payload) {
 ipcMain.handle('accounts', () => runGo(['json']));
 ipcMain.handle('checkin', () => runGo(['checkin-json']));
 ipcMain.handle('login', (_e, product) => runGo(['login-json', product || '智谱清言']));
-ipcMain.handle('login-qoder', () => loginQoderWeb());
+ipcMain.handle('login-qoder', async () => {
+  // Qoder 的签到只能走桌面端令牌：网页登录救不了 401（活动接口只认 Bearer）。
+  // 用户点「重新登录」时先给出正确指引，避免被引到「网页已登录却仍然失败」的死胡同。
+  const r = await runGo(['accounts-json'], { timeout: 120000 }).catch(() => null);
+  const q = ((r && r.products) || []).find((p) => p && p.name === 'Qoder CN');
+  const exp = q && q.account && q.account.expireAt ? new Date(q.account.expireAt) : null;
+  if (exp && exp.getTime() < Date.now()) {
+    const answer = await dialog.showMessageBox(win || null, {
+      type: 'info',
+      buttons: ['知道了', '仍然打开网页登录', '取消'],
+      defaultId: 0,
+      cancelId: 2,
+      title: 'Qoder CN 令牌已过期',
+      message: 'Qoder 的签到依赖桌面客户端令牌，网页登录无法用于签到。',
+      detail: `当前令牌已于 ${exp.toLocaleString('zh-CN')} 到期。\r\n` +
+        '请完全退出 Qoder 客户端（托盘右键退出，不要只关窗口）后重新打开，' +
+        '客户端会把刷新后的令牌写回磁盘，本软件随后即可自动签到。'
+    });
+    if (answer.response === 0) {
+      return { ok: false, message: '请完全退出并重新打开 Qoder 客户端以刷新令牌' };
+    }
+    if (answer.response === 2) return { ok: false, cancelled: true };
+  }
+  return loginQoderWeb();
+});
 ipcMain.handle('login-meoo', () => loginMeooWeb());
 ipcMain.handle('login-web', (_e, site) => loginWebSite(site));
 ipcMain.handle('open-log', () => runGo(['open-log']));

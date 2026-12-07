@@ -44,6 +44,27 @@ func (q *QoderAdapter) Kind() CredKind { return CredDesktopToken }
 // Domain 返回空字符串，桌面端令牌不绑定浏览器域。
 func (q *QoderAdapter) Domain() string { return "" }
 
+// qoderAuthHint 生成「令牌失效」的可操作提示。
+//
+// 实测（2026-12-07）：Qoder 桌面客户端登录态正常、网页端也已登录，但
+// auth.v1.dat 自 11-24 未更新，里面 12-05 到期的令牌早已失效 —— 客户端把
+// 新令牌留在内存里，没有落盘。此时网页登录完全无效（活动接口只认 Bearer 令牌），
+// 必须让客户端重新落盘，所以提示要指向「完全退出并重开客户端」。
+func qoderAuthHint(auth Auth, code int) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("登录态被拒绝（HTTP %d）", code))
+	exp := auth.Account.ExpireAt
+	if !exp.IsZero() {
+		b.WriteString(fmt.Sprintf("：桌面端令牌已于 %s 到期", exp.Local().Format("2006-01-02 15:04")))
+	}
+	if mt := QoderAuthFileModTime(); !mt.IsZero() {
+		b.WriteString(fmt.Sprintf("，本地令牌文件自 %s 未更新", mt.Local().Format("2006-01-02")))
+	}
+	b.WriteString("。请「完全退出」Qoder 客户端（托盘右键退出，不要只关窗口）后重新打开，" +
+		"让客户端把新令牌写回磁盘；网页登录无法用于签到。")
+	return b.String()
+}
+
 // qoderHeaders 构造 Qoder CN 的请求头。
 func qoderHeaders(token string, extra map[string]string) map[string]string {
 	h := map[string]string{
@@ -101,7 +122,7 @@ func (q *QoderAdapter) Checkin(ctx context.Context, auth Auth) (Result, error) {
 	}
 	if resp != nil && (resp.StatusCode == 401 || resp.StatusCode == 403) {
 		return Result{Product: q.name, Status: StatusError,
-			Message:        fmt.Sprintf("登录态被拒绝（HTTP %d），请打开 Qoder CN 桌面端重新登录", resp.StatusCode),
+			Message:        qoderAuthHint(auth, resp.StatusCode),
 			NeedsAttention: true}, nil
 	}
 	campaigns := parseQoderCampaigns(body)
@@ -141,7 +162,7 @@ func (q *QoderAdapter) Checkin(ctx context.Context, auth Auth) (Result, error) {
 		}
 		if cresp != nil && cresp.StatusCode == 401 {
 			return Result{Product: q.name, Status: StatusError,
-				Message:        "领取时登录态被拒绝（HTTP 401），请打开 Qoder CN 桌面端重新登录",
+				Message:        qoderAuthHint(auth, 401),
 				NeedsAttention: true}, nil
 		}
 		data := qoderClaimData(cbody)

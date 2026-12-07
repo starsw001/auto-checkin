@@ -159,3 +159,23 @@ func QoderMachineToken(installDir string) map[string]string {
 	}
 	return out
 }
+
+// QoderAuthFileModTime 返回最新 auth.v1.dat 的修改时间。
+//
+// 用途：Qoder 桌面客户端把令牌缓存在内存里，只有登录/退出等时机才写回磁盘。
+// 当磁盘令牌已过期而客户端界面仍正常时，用文件时间可以判定「客户端没落盘」，
+// 从而给出「完全退出后重开客户端」的准确提示。
+func QoderAuthFileModTime() time.Time {
+	appdata := os.Getenv("APPDATA")
+	if appdata == "" {
+		return time.Time{}
+	}
+	roots, _ := filepath.Glob(filepath.Join(appdata, "com.qodercn.app*", "auth.v1.dat"))
+	var newest time.Time
+	for _, p := range roots {
+		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(newest) {
+			newest = fi.ModTime()
+		}
+	}
+	return newest
+}

@@ -124,7 +124,8 @@ func RefreshCredits(ctx context.Context) *CreditState {
 			if info, ok := fetchSimpleCredit(a.Name()); ok {
 				state.Products[a.Name()] = info
 			}
-		case adapter.RaccoonProductName, adapter.ModelScopeProductName:
+		case adapter.RaccoonProductName, adapter.ModelScopeProductName,
+			adapter.DoubaoProductName, adapter.TeleAgentProductName:
 			if info, ok := fetchSimpleCredit(a.Name()); ok {
 				state.Products[a.Name()] = info
 			}

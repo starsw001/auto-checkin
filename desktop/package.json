@@ -12,6 +12,7 @@
     "dist": "electron-builder --win --x64 && node verify-asar.js dist",
     "verify": "node verify-asar.js dist",
     "clean:dist": "cd .. && go run ./tools/cleanupdist",
+    "clean:old": "cd .. && go run ./tools/cleanupdist -kill",
     "build:go": "cd .. && go build -o checkin-cli.exe .",
     "build:go:mac": "cd .. && GOOS=darwin GOARCH=arm64 go build -o checkin-cli-arm64 . && GOOS=darwin GOARCH=amd64 go build -o checkin-cli-amd64 . && lipo -create -output checkin-cli-darwin checkin-cli-arm64 checkin-cli-amd64",
     "dist:mac": "electron-builder --mac --universal"

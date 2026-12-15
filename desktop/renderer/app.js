@@ -25,7 +25,9 @@ const WEB_LOGIN_SITES = {
   '魔搭 ModelScope': 'modelscope',
   'WPS 灵犀': 'lingxi',
   '商汤小浣熊': 'raccoon',
-  '华为码道': 'huawei'
+  '华为码道': 'huawei',
+  '豆包': 'doubao',
+  '天翼 AI': 'teleagent'
 };
 
 // 是否需要重新登录（未登录 / 最近签到明确报登录态失效）。
@@ -48,6 +50,8 @@ const LOGIN_GUIDE = [
   { group: 'web',    name: '讯飞星辰 AStudio', how: '在软件里点「登录领积分」，用手机号登录 AStudio 网页端', note: '网页端登录即可；没有网页会话时自动回退客户端本地会话', official: 'https://agent.xfyun.cn/studio-download' },
   { group: 'client', name: '百度搭子 DuMate', how: '先在本机安装并登录百度搭子客户端', note: '本软件自动读取加密 cookie', official: 'https://www.dumate.cn/' },
   { group: 'web',  name: 'Trae CN',         how: '在软件里点「登录领积分」，用手机号或扫码登录 Trae 网页端', note: '网页端登录即可，不再依赖客户端本地登录态', official: 'https://www.trae.cn/ide/download' },
+  { group: 'web',  name: '豆包',            how: '在软件里点「登录领积分」，用手机号+验证码或扫码登录豆包个人版', note: '仅个人版有每日签到；工作版/飞书企业号无签到', official: 'https://www.doubao.com/' },
+  { group: 'web',  name: '天翼 AI',         how: '在软件里点「登录领积分」，用手机号+验证码或扫码登录天翼 AI', note: '中国电信 TeleAgent；每日在积分福利社领活动积分', official: 'https://agent.teleai.com.cn/teleagent' },
 ];
 
 // officialOf 返回当前平台的官方下载/官网地址（仅桌面客户端平台配置）。

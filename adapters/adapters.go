@@ -105,6 +105,10 @@ func RegisterAll() {
 	adapter.Register(adapter.NewRaccoonAdapter())
 	// 华为码道 CodeArts：华为云账号会话（Web 登录）。
 	adapter.Register(adapter.NewHuaweiAdapter())
+	// 豆包（个人版）：Web 登录 cookie + 活动组签到（幂等 + 回读确认）。
+	adapter.Register(adapter.NewDoubaoAdapter())
+	// 天翼 AI TeleAgent：Web 登录 cookie/token + 双前缀活动领取。
+	adapter.Register(adapter.NewTeleAgentAdapter())
 }
 
 // toBool coerces a decoded JSON value to a *bool (nil if not representable).

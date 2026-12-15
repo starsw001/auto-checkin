@@ -1,10 +1,10 @@
 # AI 签到 · auto-checkin
 
-> 12 个国内 AI 产品/开发者平台的每日自动签到与积分领取工具。账号各登各的，登录态只保存在你自己的电脑上。
+> 14 个国内 AI 产品/开发者平台的每日自动签到与积分领取工具。账号各登各的，登录态只保存在你自己的电脑上。
 
 界面用 Electron，业务逻辑在 Go 核心里（凭据读取、协议请求、签到编排），两者通过子进程 + JSON 通信：Electron 启动 `checkin-cli` 并读取它 stdout 上的 JSON。**没有服务端，不收集任何账号数据。**
 
-## 支持的平台（12 个）
+## 支持的平台（14 个）
 
 | 平台 | 登录方式 | 说明 |
 |---|---|---|
@@ -20,6 +20,8 @@
 | WPS 灵犀 | 网页登录 | 手机号 / WPS 账号 |
 | 商汤小浣熊 | 网页登录 | 每日自动领积分 |
 | 华为码道 | 网页登录 | 24 小时滚动窗口，未到时间自动重试 |
+| 豆包（个人版） | 网页登录 | 活动组签到，幂等领取 + 回读确认；部分账号仅电脑版投放签到，网页端会提示去电脑版签到 |
+| 天翼 AI（TeleAgent） | 网页登录 | 积分福利社每日活动，双接口前缀自动回退；登录态在 teleai.com.cn / ctyun.cn / 189.cn 多域 |
 
 ## 功能特性
 
@@ -67,6 +69,19 @@ npm ci
 npm run dist                            # Windows：NSIS 安装包
 npx electron-builder --mac --universal   # macOS：通用版 dmg + zip（需在 macOS 上执行）
 ```
+
+### 发新版时清理旧版本（Windows）
+
+打包产物按 `dist-vN` 归档。发新版前先清理旧版本，避免磁盘堆积和句柄占用：
+
+```bash
+# 在项目根目录执行：结束旧版本正在运行的进程 + 关闭资源管理器/索引器持有的句柄 + 旧版本移入回收站
+go run ./tools/cleanupdist -kill          # 保留版本号最大的，清理其余 dist-v*
+go run ./tools/cleanupdist -kill -keep dist-v56   # 指定保留某个版本
+go run ./tools/cleanupdist -dry-run       # 先看会清理什么，不实际操作
+```
+
+工具会扫描并关闭 `explorer.exe` / `workbuddy-app.exe` 等持有的句柄——这正是 `app.asar` 无法删除的根因（不是签到软件占用）。清理采用回收站（可恢复），不直接删除。
 
 macOS 通用版需要先把两架构核心合并：
 

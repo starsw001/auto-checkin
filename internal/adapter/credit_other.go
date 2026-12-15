@@ -43,6 +43,8 @@ func FetchOtherCreditDetails(ctx context.Context, product string, auth Auth) Cre
 		return fetchQoderCreditDetails(ctx, auth)
 	case astudioProduct:
 		return fetchAStudioCreditDetails(ctx, auth)
+	case TeleAgentProductName:
+		return fetchTeleAgentCreditDetails(ctx, auth)
 	default:
 		return CreditDetails{Product: product, Source: "统一积分明细",
 			Error: "该平台暂未接入积分明细接口"}
@@ -375,8 +377,8 @@ func fetchLingxiCreditDetails(ctx context.Context, auth Auth) CreditDetails {
 				}
 				out.Overview = append(out.Overview, CreditGroup{
 					Name: "赠送智点", Remaining: strconv.Itoa(bonus),
-					Total: strconv.Itoa(totalBonus),
-					Used:  cdNumber(numberOf(summary["total_consumed"])),
+					Total:      strconv.Itoa(totalBonus),
+					Used:       cdNumber(numberOf(summary["total_consumed"])),
 					ExpireTime: groupEarliest,
 				})
 			}
@@ -544,7 +546,7 @@ func fetchHuaweiCreditDetails(ctx context.Context, auth Auth) CreditDetails {
 	if cerr == nil && camp.CampaignID != "" && huaweiStatusDone(camp.Status) {
 		out.Entries = append(out.Entries, cdEntry(camp.CampaignID,
 			time.Now().Format("2006-01-02")+" 00:00:00", campTitle(camp),
-			cdNumber(camp.Amount), "income", "", "活动当前状态（非完整历史）：" + camp.Status, ""))
+			cdNumber(camp.Amount), "income", "", "活动当前状态（非完整历史）："+camp.Status, ""))
 	}
 	out.Available = out.TotalCredits != ""
 	return out

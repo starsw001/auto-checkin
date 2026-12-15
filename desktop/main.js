@@ -18,7 +18,9 @@ const WEB_SITE_PRODUCTS = {
   modelscope: '魔搭 ModelScope',
   lingxi: 'WPS 灵犀',
   raccoon: '商汤小浣熊',
-  huawei: '华为码道'
+  huawei: '华为码道',
+  doubao: '豆包',
+  teleagent: '天翼 AI'
 };
 
 // dataDir 返回 Go 核心使用的数据目录（与 internal/datadir 保持一致）。
@@ -87,7 +89,26 @@ const WEB_SITES = {
   // 登录态有效性由后端 ValidateSession（查 sso/user）把关。
   huawei:      { url: 'https://auth.huaweicloud.com/authui/login.html?service=https%3A%2F%2Fdevcloud.cn-north-4.huaweicloud.com%2Fchat%2Fhome%3FopenWelfare%3Dtrue#/login',
                  domains: ['huaweicloud.com'],        loginPath: '/login',
-                 title: '登录华为码道', hint: '请用手机号+验证码登录华为云账号' }
+                 title: '登录华为码道', hint: '请用手机号+验证码登录华为云账号' },
+  // 豆包个人版：签到活动走 www.doubao.com 的登录 cookie（须含 sessionid）。
+  // 只有个人版有签到；工作版/飞书企业号没有，适配器会识别并提示。
+  // sessionCookie 用 sessionid 判定真正登录，避免登录页跟踪 cookie 误判。
+  doubao:      { url: 'https://www.doubao.com/chat/', domains: ['doubao.com'],
+                 sessionCookie: 'sessionid', title: '登录豆包', hint: '请用手机号+验证码或扫码登录豆包个人版（www.doubao.com）' },
+  // 天翼 AI TeleAgent（2026-12-15 实测修正）：
+  //   - cookie 落在 .teleai.com.cn：operToken / operationToken，两者都要收；
+  //   - 中国电信统一登录会跳到 pc.ctyun.cn / www.teleai.com.cn，这些域也要收，
+  //     否则登录后跳回来时拿不到会话；
+  //   - localStorage 真实键是 operToken / consoleDataKey / custom_session_id
+  //     （不是早期猜的 user_token/sso_token）。
+  // sessionCookie 用 operToken 判定真正登录：登录页跟踪 cookie 很多，只按
+  // 「有 cookie」会过早误判。该 cookie 登录后必定下发。
+  teleagent:   { url: 'https://agent.teleai.com.cn/meter/teleagent-login/login',
+                 domains: ['teleai.com.cn', 'ctyun.cn', '189.cn'],
+                 localStorageKeys: ['operToken', 'operationToken', 'consoleDataKey', 'custom_session_id'],
+                 sessionCookie: 'operToken',
+                 checkCookie: 'operationToken',
+                 title: '登录天翼 AI', hint: '请用手机号+验证码或扫码登录天翼 AI（TeleAgent）' }
 };
 
 let win = null;
@@ -602,8 +623,11 @@ function loginWebSite(site) {
       // 只按 cookie 判断会在用户还没输完手机号时就误判「登录完成」并关掉窗口。
       if (cfg.loginPath && url.includes(cfg.loginPath)) return null;
       // 若配置了 sessionCookie，必须等到它出现才算登录完成，避免跟踪 cookie 误判。
+      // checkCookie 是可选的备用令牌：任一出现即可（天翼同时下发 operToken 和
+      // operationToken，不同登录路径出现的时机不同，只认一个会卡住窗口）。
       if (cfg.sessionCookie) {
-        const hasSession = all.some((c) => c.name === cfg.sessionCookie && c.value);
+        const tokenNames = [cfg.sessionCookie].concat(cfg.checkCookie ? [cfg.checkCookie] : []);
+        const hasSession = all.some((c) => tokenNames.includes(c.name) && c.value);
         if (!hasSession) return null;
       }
       // 若配置了 localStorageToken（MiniMax），必须等真正的认证 token 出现才算登录成功。

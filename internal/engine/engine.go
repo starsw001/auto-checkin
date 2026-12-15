@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"auto-checkin/internal/adapter"
 	"auto-checkin/internal/credential"
@@ -55,8 +56,13 @@ func runOne(ctx context.Context, a adapter.Adapter, prov credential.Provider) ad
 				}
 				switch {
 				case r2.Message != "":
-					res.Message += "；桌面端令牌也不可用：" + r2.Message +
-						"。若网页端手动签到同样失败，则属平台侧限制（非本地登录态问题）"
+					if containsAny(r2.Message, "1001", "401", "authenticate") {
+						// 桌面端令牌过期：这是可在本机恢复的，引导用户打开客户端刷新令牌。
+						res.Message += "；桌面端令牌已失效（" + r2.Message + "）" +
+							"。请打开并登录 Trae CN 客户端（保持运行）后再试：网页端领取接口已被平台停用，只有客户端令牌能领"
+					} else {
+						res.Message += "；桌面端令牌也不可用：" + r2.Message
+					}
 				case e2 != nil:
 					res.Message += "；桌面端令牌回退失败：" + e2.Error()
 				}
@@ -69,4 +75,14 @@ func runOne(ctx context.Context, a adapter.Adapter, prov credential.Provider) ad
 		res.NeedsAttention = true
 	}
 	return res
+}
+
+// containsAny 判断 s 是否包含任一子串（用于识别错误码/关键词）。
+func containsAny(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if sub != "" && strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
 }
